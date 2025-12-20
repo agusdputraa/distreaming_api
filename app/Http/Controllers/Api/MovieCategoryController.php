@@ -4,8 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\MovieCategory;
-use App\Http\Requests\StoreCategoryRequest;
-use App\Http\Requests\UpdateCategoryRequest;
+use Illuminate\Support\Facades\Validator;
 use App\Helpers\ApiResponse;
 use Illuminate\Http\Request;
 
@@ -30,9 +29,7 @@ class MovieCategoryController extends Controller
             $sortOrder = $request->input('sort_order', 'asc');
             $query->orderBy($sortBy, $sortOrder);
 
-            // Pagination
-            $perPage = $request->input('per_page', 15);
-            $categories = $query->paginate($perPage);
+            $categories = $query->get();
 
             return ApiResponse::success($categories, 'Data kategori berhasil diambil');
         } catch (\Exception $e) {
@@ -43,10 +40,23 @@ class MovieCategoryController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(StoreCategoryRequest $request)
+    public function store(Request $request)
     {
         try {
-            $category = MovieCategory::create($request->validated());
+            $validator = Validator::make($request->all(), [
+                'category_name' => 'required|string|max:100|unique:movie_categories,category_name',
+            ], [
+                'category_name.required' => 'Nama kategori harus diisi',
+                'category_name.string' => 'Nama kategori harus berupa teks',
+                'category_name.max' => 'Nama kategori maksimal 100 karakter',
+                'category_name.unique' => 'Nama kategori sudah ada',
+            ]);
+
+            if ($validator->fails()) {
+                return ApiResponse::error('Validasi Gagal', $validator->errors(), 422);
+            }
+
+            $category = MovieCategory::create($validator->validated());
 
             return ApiResponse::success($category, 'Kategori berhasil ditambahkan', 201);
         } catch (\Exception $e) {
@@ -75,7 +85,7 @@ class MovieCategoryController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(UpdateCategoryRequest $request, string $id)
+    public function update(Request $request, string $id)
     {
         try {
             $category = MovieCategory::find($id);
@@ -84,7 +94,20 @@ class MovieCategoryController extends Controller
                 return ApiResponse::notFound('Kategori tidak ditemukan');
             }
 
-            $category->update($request->validated());
+            $validator = Validator::make($request->all(), [
+                'category_name' => 'sometimes|required|string|max:100|unique:movie_categories,category_name,' . $id . ',category_id',
+            ], [
+                'category_name.required' => 'Nama kategori harus diisi',
+                'category_name.string' => 'Nama kategori harus berupa teks',
+                'category_name.max' => 'Nama kategori maksimal 100 karakter',
+                'category_name.unique' => 'Nama kategori sudah ada',
+            ]);
+
+            if ($validator->fails()) {
+                return ApiResponse::error('Validasi Gagal', $validator->errors(), 422);
+            }
+
+            $category->update($validator->validated());
 
             return ApiResponse::success($category, 'Kategori berhasil diperbarui');
         } catch (\Exception $e) {

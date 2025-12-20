@@ -4,8 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Movie;
-use App\Http\Requests\StoreMovieRequest;
-use App\Http\Requests\UpdateMovieRequest;
+use Illuminate\Support\Facades\Validator;
 use App\Helpers\ApiResponse;
 use Illuminate\Http\Request;
 
@@ -67,9 +66,7 @@ class MovieController extends Controller
             $sortColumn = $sortByMap[$sortBy] ?? $sortBy;
             $query->orderBy($sortColumn, $sortOrder);
 
-            // Pagination
-            $perPage = $request->input('per_page', 15);
-            $movies = $query->paginate($perPage);
+            $movies = $query->get();
 
             return ApiResponse::success($movies, 'Data film berhasil diambil');
         } catch (\Exception $e) {
@@ -80,10 +77,37 @@ class MovieController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(StoreMovieRequest $request)
+    public function store(Request $request)
     {
         try {
-            $movie = Movie::create($request->validated());
+            $validator = Validator::make($request->all(), [
+                'movie_title' => 'required|string|max:150',
+                'movie_rating' => 'required|numeric|between:0,10',
+                'movie_release_year' => 'required|integer|min:1900|max:' . date('Y'),
+                'category_id' => 'required|exists:movie_categories,category_id',
+            ], [
+                'movie_title.required' => 'Judul film harus diisi',
+                'movie_title.string' => 'Judul film harus berupa teks',
+                'movie_title.max' => 'Judul film maksimal 150 karakter',
+
+                'movie_rating.required' => 'Rating film harus diisi',
+                'movie_rating.numeric' => 'Rating film harus berupa angka',
+                'movie_rating.between' => 'Rating film harus antara 0 sampai 10',
+
+                'movie_release_year.required' => 'Tahun rilis harus diisi',
+                'movie_release_year.integer' => 'Tahun rilis harus berupa angka',
+                'movie_release_year.min' => 'Tahun rilis minimal 1900',
+                'movie_release_year.max' => 'Tahun rilis maksimal tahun ini',
+
+                'category_id.required' => 'Kategori film harus dipilih',
+                'category_id.exists' => 'Kategori film tidak valid',
+            ]);
+
+            if ($validator->fails()) {
+                return ApiResponse::error('Validasi Gagal', $validator->errors(), 422);
+            }
+
+            $movie = Movie::create($validator->validated());
             $movie->load('category');
 
             return ApiResponse::success($movie, 'Film berhasil ditambahkan', 201);
@@ -113,7 +137,7 @@ class MovieController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(UpdateMovieRequest $request, string $id)
+    public function update(Request $request, string $id)
     {
         try {
             $movie = Movie::find($id);
@@ -122,7 +146,34 @@ class MovieController extends Controller
                 return ApiResponse::notFound('Film tidak ditemukan');
             }
 
-            $movie->update($request->validated());
+            $validator = Validator::make($request->all(), [
+                'movie_title' => 'sometimes|required|string|max:150',
+                'movie_rating' => 'sometimes|required|numeric|between:0,10',
+                'movie_release_year' => 'sometimes|required|integer|min:1900|max:' . date('Y'),
+                'category_id' => 'sometimes|required|exists:movie_categories,category_id',
+            ], [
+                'movie_title.required' => 'Judul film harus diisi',
+                'movie_title.string' => 'Judul film harus berupa teks',
+                'movie_title.max' => 'Judul film maksimal 150 karakter',
+
+                'movie_rating.required' => 'Rating film harus diisi',
+                'movie_rating.numeric' => 'Rating film harus berupa angka',
+                'movie_rating.between' => 'Rating film harus antara 0 sampai 10',
+
+                'movie_release_year.required' => 'Tahun rilis harus diisi',
+                'movie_release_year.integer' => 'Tahun rilis harus berupa angka',
+                'movie_release_year.min' => 'Tahun rilis minimal 1900',
+                'movie_release_year.max' => 'Tahun rilis maksimal tahun ini',
+
+                'category_id.required' => 'Kategori film harus dipilih',
+                'category_id.exists' => 'Kategori film tidak valid',
+            ]);
+
+            if ($validator->fails()) {
+                return ApiResponse::error('Validasi Gagal', $validator->errors(), 422);
+            }
+
+            $movie->update($validator->validated());
             $movie->load('category');
 
             return ApiResponse::success($movie, 'Film berhasil diperbarui');
